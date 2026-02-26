@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "Atmos",
+    "slug": "Atmos",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/Atmos.png",
+    "scheme": "atmos",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/Atmos.png"
+      },
+      "edgeToEdgeEnabled": true,
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
+      ],
+      "package": "com.chimezieofgod.Atmos"
+    },
+    "web": {
+      "output": "static",
+      "favicon": "./assets/Atmos.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/Atmos.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff",
+          "dark": {
+            "backgroundColor": "#000000"
+          }
+        }
+      ],
+      "expo-audio"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "c7dade99-9b24-45fc-9e95-693be444feca"
+      }
+    },
+    "owner": "chimezieofgod"
+  }
+}
