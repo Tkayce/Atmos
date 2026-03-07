@@ -32,7 +32,7 @@ export default function DashboardScreen() {
 
   const locationLabel = activeCity ? activeCity.name : "Current location";
 
-  const { status: weatherStatus, data, isRefreshing, refetch } = useWeather(coords);
+  const { status: weatherStatus, data, isRefreshing, refetch, retryCount, isNetworkError } = useWeather(coords);
 
   // Auto-refresh every 5 minutes in background
   useEffect(() => {
@@ -107,11 +107,19 @@ export default function DashboardScreen() {
 
   if (!data && loading) {
     return (
-      <View style={[s`flex-1 items-center justify-center`, { backgroundColor: theme.colors.background }]}>
+      <View style={[s`flex-1 items-center justify-center px-6`, { backgroundColor: theme.colors.background }]}>
         <ActivityIndicator size="large" color={theme.colors.accent} />
-        <Text style={[s`mt-4`, { color: theme.colors.textSecondary }]}>
+        <Text style={[s`mt-4 text-center`, { color: theme.colors.textSecondary }]}>
           {activeCity ? `Fetching weather for ${activeCity.name}…` : "Fetching local weather…"}
         </Text>
+        {retryCount > 0 && (
+          <Text style={[s`mt-2 text-xs text-center`, { color: theme.colors.textSecondary }]}>
+            {isNetworkError 
+              ? `Retrying due to connection issues (Attempt ${retryCount})…`
+              : `Retrying (Attempt ${retryCount})…`
+            }
+          </Text>
+        )}
       </View>
     );
   }
@@ -119,13 +127,31 @@ export default function DashboardScreen() {
   if (!data && !activeCity) {
     return (
       <View style={[s`flex-1 items-center justify-center px-6`, { backgroundColor: theme.colors.background }]}>
-        <Text style={[s`text-xl font-semibold mb-2`, { color: theme.colors.text }]}>
-          No data yet
+        <Ionicons name="cloud-offline-outline" size={64} color={theme.colors.textSecondary} />
+        <Text style={[s`text-xl font-semibold mb-2 mt-4`, { color: theme.colors.text }]}>
+          {isNetworkError ? "Connection Issue" : "No Data Available"}
         </Text>
         <Text style={[s`text-sm mb-4 text-center`, { color: theme.colors.textSecondary }]}>
-          We couldn&apos;t load weather for your location yet. Pull to refresh or check your
-          connection.
+          {isNetworkError 
+            ? "Please check your internet connection. We'll keep trying to fetch the weather data automatically."
+            : "We couldn't load weather for your location yet. Pull down to refresh."
+          }
         </Text>
+        {isRefreshing && (
+          <View style={s`mt-2 items-center`}>
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+            {retryCount > 0 && (
+              <Text style={[s`mt-2 text-xs`, { color: theme.colors.textSecondary }]}>
+                Retrying automatically (Attempt {retryCount})…
+              </Text>
+            )}
+          </View>
+        )}
+        {!isRefreshing && retryCount > 0 && (
+          <Text style={[s`mt-2 text-xs`, { color: theme.colors.textSecondary }]}>
+            Waiting to retry…
+          </Text>
+        )}
       </View>
     );
   }
@@ -133,12 +159,26 @@ export default function DashboardScreen() {
   if (!data) {
     return (
       <View style={[s`flex-1 items-center justify-center px-6`, { backgroundColor: theme.colors.background }]}>
-        <Text style={[s`text-xl font-semibold mb-2`, { color: theme.colors.text }]}>
-          No data available
+        <Ionicons name="cloud-offline-outline" size={64} color={theme.colors.textSecondary} />
+        <Text style={[s`text-xl font-semibold mb-2 mt-4`, { color: theme.colors.text }]}>
+          {isNetworkError ? "Connection Issue" : "No Data Available"}
         </Text>
         <Text style={[s`text-sm mb-4 text-center`, { color: theme.colors.textSecondary }]}>
-          Unable to load weather data. Pull to refresh.
+          {isNetworkError 
+            ? "Unable to connect to the internet. Please check your connection and we'll keep retrying."
+            : "Unable to load weather data. Pull down to refresh."
+          }
         </Text>
+        {isRefreshing && (
+          <View style={s`mt-2 items-center`}>
+            <ActivityIndicator size="small" color={theme.colors.accent} />
+            {retryCount > 0 && (
+              <Text style={[s`mt-2 text-xs`, { color: theme.colors.textSecondary }]}>
+                Retrying (Attempt {retryCount})…
+              </Text>
+            )}
+          </View>
+        )}
       </View>
     );
   }
@@ -196,6 +236,23 @@ export default function DashboardScreen() {
           />
         }
       >
+        {retryCount > 0 && isNetworkError && (
+          <View style={[s`mb-4 p-4 rounded-2xl flex-row items-center`, { backgroundColor: theme.colors.glassBackground, borderWidth: 1, borderColor: theme.colors.glassBorder }]}>
+            <Ionicons name="cloud-offline-outline" size={20} color={theme.colors.accent} />
+            <View style={s`flex-1 ml-3`}>
+              <Text style={[s`text-sm font-medium`, { color: theme.colors.text }]}>
+                Connection Issue
+              </Text>
+              <Text style={[s`text-xs mt-1`, { color: theme.colors.textSecondary }]}>
+                Retrying automatically. Please check your internet connection.
+              </Text>
+            </View>
+            {isRefreshing && (
+              <ActivityIndicator size="small" color={theme.colors.accent} />
+            )}
+          </View>
+        )}
+        
         <GlassCard>
           <View style={s`flex-row items-center justify-between`}>
             <View>

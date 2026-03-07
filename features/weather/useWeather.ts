@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getWeatherByCoords } from "../../lib/openMeteo/client";
 import type { Coords, OpenMeteoResponse, WeatherError } from "../../lib/openMeteo/types";
 import { getCachedWeather, setCachedWeather } from "../../lib/storage/cache";
@@ -12,15 +12,80 @@ export type UseWeatherResult = {
   error: WeatherError | null;
   isRefreshing: boolean;
   refetch: () => Promise<void>;
+  retryCount: number;
+  isNetworkError: boolean;
 };
 
 const STALE_MS = 30 * 60 * 1000; // 30 minutes
+const MAX_RETRY_ATTEMPTS = 10; // Maximum automatic retry attempts
+const INITIAL_RETRY_DELAY = 1000; // 1 second
+const MAX_RETRY_DELAY = 30000; // 30 seconds
 
 export function useWeather(coords: Coords | null): UseWeatherResult {
   const [status, setStatus] = useState<WeatherStatus>("idle");
   const [data, setData] = useState<OpenMeteoResponse | null>(null);
   const [error, setError] = useState<WeatherError | null>(null);
   const [isRefreshing, setRefreshing] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [isNetworkError, setIsNetworkError] = useState(false);
+  
+  const retryTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isRetryingRef = useRef(false);
+
+  // Helper to calculate exponential backoff delay
+  const getRetryDelay = (attempt: number): number => {
+    const delay = Math.min(INITIAL_RETRY_DELAY * Math.pow(2, attempt), MAX_RETRY_DELAY);
+    return delay;
+  };
+
+  // Auto-retry function with exponential backoff
+  const fetchWithRetry = useCallback(async (
+    latitude: number,
+    longitude: number,
+    attempt: number = 0,
+    isManualRetry: boolean = false
+  ): Promise<void> => {
+    try {
+      const fresh = await getWeatherByCoords({ latitude, longitude });
+      setData(fresh);
+      setCachedWeather(latitude, longitude, fresh);
+      await saveWeather(latitude, longitude, { data: fresh, fetchedAt: Date.now() });
+      setError(null);
+      setStatus("ready");
+      setRetryCount(0);
+      setIsNetworkError(false);
+      isRetryingRef.current = false;
+    } catch (err) {
+      const weatherError = err as WeatherError;
+      setError(weatherError);
+      
+      const isNetwork = weatherError.type === "NETWORK";
+      setIsNetworkError(isNetwork);
+      
+      // Only auto-retry if we haven't exceeded max attempts and it's not a manual retry failure
+      if (attempt < MAX_RETRY_ATTEMPTS && !isManualRetry) {
+        const delay = getRetryDelay(attempt);
+        setRetryCount(attempt + 1);
+        
+        // Clear any existing timeout
+        if (retryTimeoutRef.current) {
+          clearTimeout(retryTimeoutRef.current);
+        }
+        
+        // Schedule retry
+        retryTimeoutRef.current = setTimeout(() => {
+          void fetchWithRetry(latitude, longitude, attempt + 1);
+        }, delay);
+      } else {
+        // Max retries reached or manual retry failed
+        setRetryCount(attempt);
+        if (!data) {
+          setStatus("error");
+        }
+        isRetryingRef.current = false;
+      }
+    }
+  }, [data]);
 
   const loadFromCacheAndMaybeFetch = useCallback(async () => {
     if (!coords) return;
@@ -50,44 +115,37 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
     setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     setRefreshing(true);
 
-    try {
-      const fresh = await getWeatherByCoords({ latitude, longitude });
-      setData(fresh);
-      setCachedWeather(latitude, longitude, fresh);
-      await saveWeather(latitude, longitude, { data: fresh, fetchedAt: Date.now() });
-      setError(null);
-      setStatus("ready");
-    } catch (err) {
-      setError(err as WeatherError);
-      if (!data) {
-        setStatus("error");
-      }
-    } finally {
-      setRefreshing(false);
-    }
-  }, [coords, data]);
+    await fetchWithRetry(latitude, longitude, 0);
+    setRefreshing(false);
+  }, [coords, fetchWithRetry]);
 
   useEffect(() => {
     void loadFromCacheAndMaybeFetch();
+    
+    // Cleanup retry timeout on unmount
+    return () => {
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current);
+      }
+    };
   }, [loadFromCacheAndMaybeFetch]);
 
   const refetch = useCallback(async () => {
     if (!coords) return;
+    
+    // Clear any ongoing retries
+    if (retryTimeoutRef.current) {
+      clearTimeout(retryTimeoutRef.current);
+    }
+    
     const { latitude, longitude } = coords;
     setRefreshing(true);
-    try {
-      const fresh = await getWeatherByCoords({ latitude, longitude });
-      setData(fresh);
-      setCachedWeather(latitude, longitude, fresh);
-      await saveWeather(latitude, longitude, { data: fresh, fetchedAt: Date.now() });
-      setError(null);
-      setStatus("ready");
-    } catch (err) {
-      setError(err as WeatherError);
-    } finally {
-      setRefreshing(false);
-    }
-  }, [coords]);
+    setRetryCount(0);
+    isRetryingRef.current = true;
+    
+    await fetchWithRetry(latitude, longitude, 0, true);
+    setRefreshing(false);
+  }, [coords, fetchWithRetry]);
 
-  return { status, data, error, isRefreshing, refetch };
+  return { status, data, error, isRefreshing, refetch, retryCount, isNetworkError };
 }
