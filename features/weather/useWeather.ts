@@ -94,10 +94,12 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
 
     const inMemory = getCachedWeather(latitude, longitude);
     const now = Date.now();
+    let hasCache = false;
 
     if (inMemory) {
       setData(inMemory.data);
       setStatus("ready");
+      hasCache = true;
       if (now - inMemory.fetchedAt < STALE_MS) {
         return;
       }
@@ -106,6 +108,7 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
       if (persisted) {
         setData(persisted.data);
         setStatus("ready");
+        hasCache = true;
         if (now - persisted.fetchedAt < STALE_MS) {
           return;
         }
@@ -115,8 +118,27 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
     setStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     setRefreshing(true);
 
-    await fetchWithRetry(latitude, longitude, 0);
-    setRefreshing(false);
+    // If we have cached data, refresh silently without showing retry count
+    if (hasCache) {
+      try {
+        const fresh = await getWeatherByCoords({ latitude, longitude });
+        setData(fresh);
+        setCachedWeather(latitude, longitude, fresh);
+        await saveWeather(latitude, longitude, { data: fresh, fetchedAt: Date.now() });
+        setError(null);
+        setStatus("ready");
+        setRetryCount(0);
+        setIsNetworkError(false);
+      } catch (err) {
+        // Silent fail when we have cached data - don't update error state or retry count
+       
+      }
+      setRefreshing(false);
+    } else {
+      // No cached data, use retry mechanism
+      await fetchWithRetry(latitude, longitude, 0);
+      setRefreshing(false);
+    }
   }, [coords, fetchWithRetry]);
 
   useEffect(() => {
@@ -143,9 +165,28 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
     setRetryCount(0);
     isRetryingRef.current = true;
     
-    await fetchWithRetry(latitude, longitude, 0, true);
+    // Manual refetch - try once without retry mechanism
+    try {
+      const fresh = await getWeatherByCoords({ latitude, longitude });
+      setData(fresh);
+      setCachedWeather(latitude, longitude, fresh);
+      await saveWeather(latitude, longitude, { data: fresh, fetchedAt: Date.now() });
+      setError(null);
+      setStatus("ready");
+      setIsNetworkError(false);
+    } catch (err) {
+      const weatherError = err as WeatherError;
+      setError(weatherError);
+      setIsNetworkError(weatherError.type === "NETWORK");
+      // If manual refetch fails, start auto-retry only if we don't have data
+      if (!data) {
+        await fetchWithRetry(latitude, longitude, 0, false);
+      }
+    }
+    
     setRefreshing(false);
-  }, [coords, fetchWithRetry]);
+    isRetryingRef.current = false;
+  }, [coords, data, fetchWithRetry]);
 
   return { status, data, error, isRefreshing, refetch, retryCount, isNetworkError };
 }
