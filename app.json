@@ -36,7 +36,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/notification-icon.png",
+          "icon": "./assets/Atmos.png",
           "color": "#ffffff",
           "defaultChannel": "weather-alerts"
         }
