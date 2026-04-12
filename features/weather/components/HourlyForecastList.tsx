@@ -40,7 +40,7 @@ export function HourlyForecastList({ data }: { data: OpenMeteoResponse }) {
           >
             <Text style={[s`text-xs mb-1`, { color: theme.colors.textSecondary }]}>{item.label}</Text>
             <Text style={[s`text-base font-semibold`, { color: theme.colors.text }]}>{item.temp}°</Text>
-            <Text style={[s`text-[10px] mt-1`, { color: theme.colors.textTertiary }]}>{visual.id}</Text>
+            <Text style={[s`text-[8px] mt-1`, { color: theme.colors.textTertiary }]}>{visual.id}</Text>
           </View>
         );
       }}

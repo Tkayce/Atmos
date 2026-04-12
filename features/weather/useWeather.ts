@@ -16,12 +16,18 @@ export type UseWeatherResult = {
   isNetworkError: boolean;
 };
 
+export type UseWeatherOptions = {
+  alertsEnabled?: boolean;
+  cityName?: string;
+  onWeatherUpdate?: (weatherData: OpenMeteoResponse, cityName?: string) => void;
+};
+
 const STALE_MS = 30 * 60 * 1000; // 30 minutes
 const MAX_RETRY_ATTEMPTS = 10; // Maximum automatic retry attempts
 const INITIAL_RETRY_DELAY = 1000; // 1 second
 const MAX_RETRY_DELAY = 30000; // 30 seconds
 
-export function useWeather(coords: Coords | null): UseWeatherResult {
+export function useWeather(coords: Coords | null, options?: UseWeatherOptions): UseWeatherResult {
   const [status, setStatus] = useState<WeatherStatus>("idle");
   const [data, setData] = useState<OpenMeteoResponse | null>(null);
   const [error, setError] = useState<WeatherError | null>(null);
@@ -55,6 +61,11 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
       setRetryCount(0);
       setIsNetworkError(false);
       isRetryingRef.current = false;
+      
+      // Trigger alerts check if enabled
+      if (options?.alertsEnabled && options?.onWeatherUpdate) {
+        options.onWeatherUpdate(fresh, options.cityName);
+      }
     } catch (err) {
       const weatherError = err as WeatherError;
       setError(weatherError);
@@ -129,6 +140,11 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
         setStatus("ready");
         setRetryCount(0);
         setIsNetworkError(false);
+        
+        // Trigger alerts check if enabled
+        if (options?.alertsEnabled && options?.onWeatherUpdate) {
+          options.onWeatherUpdate(fresh, options.cityName);
+        }
       } catch (err) {
         // Silent fail when we have cached data - don't update error state or retry count
        
@@ -174,6 +190,11 @@ export function useWeather(coords: Coords | null): UseWeatherResult {
       setError(null);
       setStatus("ready");
       setIsNetworkError(false);
+      
+      // Trigger alerts check if enabled
+      if (options?.alertsEnabled && options?.onWeatherUpdate) {
+        options.onWeatherUpdate(fresh, options.cityName);
+      }
     } catch (err) {
       const weatherError = err as WeatherError;
       setError(weatherError);

@@ -41,7 +41,7 @@ export function DailyForecastList({ data }: { data: OpenMeteoResponse }) {
             ]}
           >
             <Text style={[s`text-sm w-14`, { color: theme.colors.text }]}>{item.label}</Text>
-            <Text style={[s`text-[10px] flex-1`, { color: theme.colors.textTertiary }]}>{visual.id}</Text>
+            <Text style={[s`text-[8px] flex-1`, { color: theme.colors.textTertiary }]}>{visual.id}</Text>
             <Text style={[s`text-sm`, { color: theme.colors.text }]}>{item.max}°</Text>
             <Text style={[s`text-xs ml-2`, { color: theme.colors.textTertiary }]}>{item.min}°</Text>
           </View>

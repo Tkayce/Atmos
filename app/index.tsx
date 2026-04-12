@@ -1,11 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
+import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
+import { useNavigation } from "@react-navigation/native";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { s } from "react-native-wind";
+import type { RootTabParamList } from "../App";
 
 import { GlassCard } from "../components/GlassCard";
 import { GradientBackground } from "../components/GradientBackground";
-import { WeatherIcon } from "../components/WeatherIcon";
+import { useAlerts } from "../features/alerts/AlertsProvider";
+import { AlertSummary } from "../features/alerts/components/AlertSummary";
 import { useAtmosTheme } from "../features/theme/ThemeProvider";
 import { useWeatherContext } from "../features/weather/WeatherProvider";
 import { DailyForecastList } from "../features/weather/components/DailyForecastList";
@@ -14,9 +18,13 @@ import { mapWmoToCondition } from "../features/weather/conditionMap";
 import { useWeather } from "../features/weather/useWeather";
 import { useCurrentLocation } from "../hooks/useCurrentLocation";
 
+type DashboardNavigationProp = BottomTabNavigationProp<RootTabParamList, 'Dashboard'>;
+
 export default function DashboardScreen() {
   const theme = useAtmosTheme();
+  const navigation = useNavigation<DashboardNavigationProp>();
   const { cities, activeCityId } = useWeatherContext();
+  const { addWeatherAlerts, generateDailyBriefing } = useAlerts();
   const { status: locStatus, location, error: locError, request } = useCurrentLocation();
   const [autoRefreshCount, setAutoRefreshCount] = useState(0);
   const [currentTime, setCurrentTime] = useState(new Date());
@@ -32,7 +40,30 @@ export default function DashboardScreen() {
 
   const locationLabel = activeCity ? activeCity.name : "Current location";
 
-  const { status: weatherStatus, data, isRefreshing, refetch, retryCount, isNetworkError } = useWeather(coords);
+  // Handle weather updates and trigger alerts
+  const handleWeatherUpdate = async (weatherData: any, cityName?: string) => {
+    try {
+      await addWeatherAlerts(weatherData, cityName);
+      
+      // Generate daily briefing on first load of the day
+      const now = new Date();
+      const isNewDay = autoRefreshCount === 0 && now.getHours() >= 6; // After 6 AM
+      if (isNewDay) {
+        await generateDailyBriefing(weatherData, cityName);
+      }
+    } catch (error) {
+      console.error('Failed to process weather alerts:', error);
+    }
+  };
+
+  const { status: weatherStatus, data, isRefreshing, refetch, retryCount, isNetworkError } = useWeather(
+    coords,
+    {
+      alertsEnabled: true,
+      cityName: locationLabel,
+      onWeatherUpdate: handleWeatherUpdate,
+    }
+  );
 
   // Auto-refresh every 5 minutes in background
   useEffect(() => {
@@ -260,11 +291,18 @@ export default function DashboardScreen() {
               <Text style={[s`text-4xl font-semibold mb-1`, { color: theme.colors.text }]}>
                 {Math.round(data.current.temperature_2m)}°
               </Text>
-              <Text style={[s`text-sm`, { color: theme.colors.textSecondary }]}>{condition.id}</Text>
+              <Text style={[s`text-xs`, { color: theme.colors.textSecondary }]}>{condition.id}</Text>
             </View>
-            <WeatherIcon condition={condition} />
+            <View style={s` text-sm`}>
+              {/* <WeatherIcon condition={condition} /> */}
+            </View>
           </View>
         </GlassCard>
+
+        {/* Weather Alerts Summary */}
+        <View style={s`mt-6`}>
+          <AlertSummary onViewAllPress={() => navigation.navigate('Alerts')} />
+        </View>
 
         <View style={s`gap-3 mt-6`}>
           <Text style={[s`text-sm font-medium`, { color: theme.colors.text }]}>Next 24 hours</Text>
